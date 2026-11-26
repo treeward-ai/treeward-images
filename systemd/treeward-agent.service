@@ -1,0 +1,25 @@
+[Unit]
+Description=Treeward Node Agent (ShirudoRuntime)
+Documentation=https://github.com/treeward-ai/treeward
+After=network-online.target shirudo.service
+Wants=network-online.target
+# Fail-closed on freshly booted unprovisioned images: do not start until
+# /etc/treeward/agent.env has been provisioned (e.g. via cloud-init).
+ConditionPathExists=/etc/treeward/agent.env
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/treeward/agent.env
+StateDirectory=treeward-agent
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/treeward-agent --runtime=shirudo
+Restart=on-failure
+RestartSec=5s
+
+# Basic service hardening (agent invokes shirudo-runtime so full unprivileged
+# sandboxing is intentionally limited to filesystem hygiene).
+PrivateTmp=true
+NoNewPrivileges=false
+
+[Install]
+WantedBy=multi-user.target

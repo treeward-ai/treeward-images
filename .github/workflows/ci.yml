@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shell syntax check
+        run: bash -n scripts/*.sh
+
+      - name: CLI --list and --dry-run checks
+        run: |
+          ./scripts/prepare-image.sh --list
+          for base in ubuntu-26.04 ubuntu-24.04 debian-13 al2023; do
+            ./scripts/prepare-image.sh --base "$base" --target qcow2 --output /tmp/test-out --dry-run
+          done
+          ./scripts/prepare-image.sh --base ubuntu-26.04 --target gcp --output /tmp/test-gcp --dry-run
+          ./scripts/prepare-image.sh --base al2023 --target aws --output /tmp/test-aws --dry-run
+
+      - name: Verify Alpine is rejected with clear message
+        run: |
+          if ./scripts/prepare-image.sh --base alpine --output /tmp/test-alpine --dry-run 2>&1; then
+            echo "Expected alpine to be rejected" >&2
+            exit 1
+          fi

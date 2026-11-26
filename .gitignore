@@ -24,3 +24,6 @@ build/
 .idea/
 .vscode/
 *.swp
+
+.cache/
+out/

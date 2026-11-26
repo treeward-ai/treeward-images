@@ -1,0 +1,26 @@
+# Keys, certs, and local secrets
+*.pem
+*.key
+*.priv
+*.der
+*.vouch
+*.env
+.env
+
+# Build outputs
+out/
+build/
+*.img
+*.qcow2
+*.raw
+*.verity
+*.roothash
+*.p7s
+*.upatch
+*.log
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

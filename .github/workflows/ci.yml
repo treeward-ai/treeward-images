@@ -17,10 +17,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Shell syntax check
-        run: bash -n scripts/*.sh
+        run: bash -n scripts/*.sh scripts/guest/*.sh
 
       - name: CLI --list and --dry-run checks
         run: |
+          ./scripts/build-image.sh --list
+          ./scripts/build-image.sh --base ubuntu-26.04 --target qcow2 --output /tmp/test-wrapper --dry-run
           ./scripts/prepare-image.sh --list
           for base in ubuntu-26.04 ubuntu-24.04 debian-13 al2023; do
             ./scripts/prepare-image.sh --base "$base" --target qcow2 --output /tmp/test-out --dry-run

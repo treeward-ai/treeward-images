@@ -86,6 +86,8 @@ ExecStart=/run/shirudo/runtime/usr/bin/shirudo bpm tree sync
 EOF
 
 ln -sf /run/shirudo/runtime/usr/bin/shirudo /usr/local/bin/shirudo
+# treeward-agent --runtime=shirudo defaults to /usr/local/bin/shirudo-runtime.
+ln -sf /run/shirudo/runtime/usr/bin/shirudo /usr/local/bin/shirudo-runtime
 
 # 2. Bootstrap config: shirudo rejects group/other-writable bootstrap settings.
 install -o root -g root -m 0644 "$STAGE/initrd-bootstrap.conf" /etc/shirudo-initrd-bootstrap.conf
@@ -146,8 +148,14 @@ menuentry 'Shirudo UKI (${KREL})' {
 GRUB_EOF
 EOF
 chmod 0755 /etc/grub.d/41_shirudo_uki
+# Boot the UKI by default. GRUB_DEFAULT=0 ignores saved_entry, so switch to "saved"
+# before update-grub; grub-set-default then stores the entry in grubenv.
+sed -i -E 's/^#?GRUB_DEFAULT=.*/GRUB_DEFAULT=saved/' /etc/default/grub
+grep -qx 'GRUB_DEFAULT=saved' /etc/default/grub || die "could not set GRUB_DEFAULT=saved"
 update-grub
-grub-set-default "Shirudo UKI (${KREL})" || log "WARN: could not set GRUB default; select the Shirudo entry manually"
+grub-set-default "Shirudo UKI (${KREL})" || die "could not set GRUB default to the Shirudo UKI entry"
+grub-editenv list | grep -Fxq "saved_entry=Shirudo UKI (${KREL})" || die "GRUB saved_entry is not the Shirudo UKI entry"
+grep -Fq 'set default="${saved_entry}"' /boot/grub/grub.cfg || die "grub.cfg does not honour saved_entry"
 
 # 6. Keyless hygiene for everything we staged.
 find /etc/shirudo /var/lib/shirudo /usr/local/lib/shirudo /etc/shirudo-initrd-bootstrap.conf \

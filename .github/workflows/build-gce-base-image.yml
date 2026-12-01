@@ -1,0 +1,107 @@
+name: Build GCE Shirudo Base Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_name:
+        description: "Output GCE image name"
+        required: false
+        default: "treeward-shirudo-base-v1"
+        type: string
+      image_family:
+        description: "Output GCE image family"
+        required: false
+        default: "treeward-shirudo-base"
+        type: string
+      artifacts_gcs:
+        description: "GCS prefix with treeward-lab CI artifacts (overrides vars.LAB_ARTIFACTS_GCS)"
+        required: false
+        default: ""
+        type: string
+      kernel_gcs:
+        description: "Optional GCS prefix with bpf-next Shirudo kernel .deb files"
+        required: false
+        default: ""
+        type: string
+      force_replace:
+        description: "Replace an existing GCE image with the same name"
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: "Validate inputs and print plan without creating a VM or image"
+        required: false
+        default: false
+        type: boolean
+  repository_dispatch:
+    types:
+      - lab-artifacts-updated
+      - rebuild-gce-base-image
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build-gce-base-image:
+    name: Build GCE Golden Base Image
+    runs-on: ubuntu-latest
+    steps:
+      # IMPORTANT: actions/checkout MUST run BEFORE google-github-actions/auth.
+      # Checkout's `git clean` deletes the gha-creds-*.json file written by the
+      # auth action, which breaks subsequent gcloud calls.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check GCP WIF configuration
+        id: wif
+        env:
+          WIF_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          WIF_SA: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+        run: |
+          if [[ -n "$WIF_PROVIDER" && -n "$WIF_SA" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GCP_WORKLOAD_IDENTITY_PROVIDER and/or GCP_SERVICE_ACCOUNT secrets are not set; skipping GCE image build."
+          fi
+
+      - name: Authenticate to Google Cloud (WIF)
+        if: steps.wif.outputs.configured == 'true' && inputs.dry_run != true
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        if: steps.wif.outputs.configured == 'true' && inputs.dry_run != true
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build GCE Shirudo base image
+        if: steps.wif.outputs.configured == 'true' || inputs.dry_run == true
+        env:
+          GCP_PROJECT: ${{ vars.GCP_PROJECT || 'treeward-dev-516017' }}
+          GCP_ZONE: ${{ vars.GCP_ZONE || 'us-central1-a' }}
+          IMAGE_NAME: ${{ inputs.image_name || github.event.client_payload.image_name || 'treeward-shirudo-base-v1' }}
+          IMAGE_FAMILY: ${{ inputs.image_family || github.event.client_payload.image_family || 'treeward-shirudo-base' }}
+          ARTIFACTS_GCS: ${{ inputs.artifacts_gcs || github.event.client_payload.artifacts_gcs || vars.LAB_ARTIFACTS_GCS }}
+          KERNEL_GCS: ${{ inputs.kernel_gcs || github.event.client_payload.kernel_gcs || vars.SHIRUDO_KERNEL_GCS }}
+          TREE_PUBKEY: ${{ vars.TREEWARD_TREE_PUBKEY }}
+          BUILDER_SA: ${{ vars.GCE_BUILDER_SERVICE_ACCOUNT }}
+          FORCE_REPLACE: ${{ inputs.force_replace || github.event.client_payload.force_replace || false }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          ARGS=(
+            --project "$GCP_PROJECT"
+            --zone "$GCP_ZONE"
+            --image-name "$IMAGE_NAME"
+            --image-family "$IMAGE_FAMILY"
+          )
+          [[ -n "$ARTIFACTS_GCS" ]] && ARGS+=(--artifacts-gcs "$ARTIFACTS_GCS")
+          [[ -n "$KERNEL_GCS" ]] && ARGS+=(--kernel-gcs "$KERNEL_GCS")
+          [[ -n "$TREE_PUBKEY" ]] && ARGS+=(--tree-pubkey "$TREE_PUBKEY")
+          [[ -n "$BUILDER_SA" ]] && ARGS+=(--service-account "$BUILDER_SA")
+          [[ "$FORCE_REPLACE" == "true" ]] && ARGS+=(--force-replace)
+          [[ "$DRY_RUN" == "true" ]] && ARGS+=(--dry-run)
+
+          ./scripts/build-gce-base-image.sh "${ARGS[@]}"

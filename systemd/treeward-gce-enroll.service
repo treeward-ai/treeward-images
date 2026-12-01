@@ -1,0 +1,14 @@
+[Unit]
+Description=Fetch Treeward GCE enroll token from GCP Secret Manager
+Documentation=https://github.com/treeward-ai/treeward-images
+After=network-online.target
+Wants=network-online.target
+Before=treeward-connector.service treeward-lab-agent-env.service treeward-agent.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/treeward-gce-enroll
+
+[Install]
+WantedBy=multi-user.target

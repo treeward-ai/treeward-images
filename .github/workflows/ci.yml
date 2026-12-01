@@ -29,6 +29,8 @@ jobs:
           done
           ./scripts/prepare-image.sh --base ubuntu-26.04 --target gcp --output /tmp/test-gcp --dry-run
           ./scripts/prepare-image.sh --base al2023 --target aws --output /tmp/test-aws --dry-run
+          ./scripts/build-gce-base-image.sh --dry-run
+          ./scripts/scrub-base-image.sh --dry-run
 
       - name: Verify Alpine is rejected with clear message
         run: |
